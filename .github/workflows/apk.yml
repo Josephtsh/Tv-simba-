@@ -1,0 +1,36 @@
+name: APK
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          JAR=$(ls $ANDROID_HOME/platforms/*/android.jar | sort -V | tail -1)
+          cat > AndroidManifest.xml <<'X'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="tv.simba.remote" android:versionCode="1" android:versionName="1.0">
+            <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34"/>
+            <uses-permission android:name="android.permission.TRANSMIT_IR"/>
+            <application android:label="Simba TV" android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+              <activity android:name=".MainActivity" android:exported="true">
+                <intent-filter>
+                  <action android:name="android.intent.action.MAIN"/>
+                  <category android:name="android.intent.category.LAUNCHER"/>
+                </intent-filter>
+              </activity>
+            </application>
+          </manifest>
+          X
+          mkdir obj
+          javac -encoding utf-8 -source 8 -target 8 -classpath $JAR -d obj MainActivity.java
+          $BT/d8 --min-api 24 --lib $JAR --output . obj/tv/simba/remote/*.class
+          $BT/aapt2 link -o u.apk -I $JAR --manifest AndroidManifest.xml
+          zip -j u.apk classes.dex
+          $BT/zipalign -f 4 u.apk a.apk
+          keytool -genkeypair -keystore k.jks -storepass android -keypass android -alias k -keyalg RSA -validity 10000 -dname CN=simba
+          $BT/apksigner sign --ks k.jks --ks-pass pass:android --out SimbaTV.apk a.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SimbaTV
+          path: SimbaTV.apk
